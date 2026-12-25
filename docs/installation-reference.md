@@ -319,6 +319,7 @@ stop any server using the same cache first.
 | `--tensorrt-libs DIR` | `lib/tensorrt` beside `bin/` if it exists, else the loader path | Where TensorRT's libraries are: a PC's own copy. A Jetson's are JetPack's, on the loader path. |
 | `--litert-libs DIR` | `$JETLINK_LITERT_DIR`, else `lib/litert` beside `bin/` if it exists | Where LiteRT's `libLiteRt.so` and `libLiteRtWebGpuAccelerator.so` are. On Linux, `litert` on the GPU needs them. |
 | `--gpu-timing` | off | TensorRT: time each launch with CUDA events and log their spread every 1,200 frames. |
+| `--trt-opt-level <level>` | 3 | TensorRT: the builder's optimization level, 0 to 5. Higher builds longer and may run faster; a plan built at another level than 3 has it in its name (`Orin-sm87-o5`), so a change builds again. |
 | `--sleep-after S` | 0 (never) | Linux, with `--usb` only: suspend after S seconds with no comma on the bus. |
 | `--status-port P` | 0 (off) | Serve the [web page](control-protocol.md#the-web-page) on port P. |
 | `--web-auth FILE` | none | The web page's password file. When it is there, the page asks for the password and has the setup and the models; without the flag or the file, it shows the status only. |
@@ -342,8 +343,8 @@ engine again).
   here. The report goes to standard output.
 - `backends`: `--backend trt` tries TensorRT alone, so it exits 0 only with a
   usable GPU. The installer runs it before it replaces a server.
-- All three take `--backend`, `--device`, `--tensorrt-libs`, `--litert-libs`
-  and `--gpu-timing`; `build` and `bench` also `--cache` and `--log-level`.
+- All three take `--backend`, `--device`, `--tensorrt-libs`, `--litert-libs`,
+  `--gpu-timing` and `--trt-opt-level`; `build` and `bench` also `--cache` and `--log-level`.
 
 <a id="cache-folder-and-environment"></a>
 

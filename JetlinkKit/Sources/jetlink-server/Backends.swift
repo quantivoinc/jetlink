@@ -31,6 +31,11 @@
     var gpuTiming = false
     @Option(
       help: ArgumentHelp(
+        "TensorRT: the builder's optimization level, 0 to 5 (3, TensorRT's default). Higher builds longer and may run faster; a plan built at another level than 3 has it in its name, so a change builds again.",
+        valueName: "level"))
+    var trtOptLevel = TrtOptLevel.default
+    @Option(
+      help: ArgumentHelp(
         "TensorRT's libraries, a self-contained copy of libnvinfer, its ONNX parser and plugins. Default: lib/tensorrt beside bin/ when it is there, else the loader path (a Jetson's JetPack).",
         valueName: "dir"))
     var tensorrtLibs: String?
@@ -48,6 +53,7 @@
     func options(keepAlive: Bool = true, keepCPUWarm: Bool = true) -> BackendOptions {
       BackendOptions(
         device: device == "auto" ? nil : device, keepAlive: keepAlive, keepCPUWarm: keepCPUWarm, nativeCoreML: !noNativeCoreML, gpuTiming: gpuTiming,
+        trtOptLevel: trtOptLevel,
         tensorrtLibs: tensorrtLibs ?? bundledTensorRT(),
         litertLibs: litertLibs ?? LiteRtRuntime.environmentDirectory ?? bundled("lib/litert"))
     }
@@ -72,6 +78,12 @@
     }
   }
 
+  /// TensorRT's builder optimization level, as --trt-opt-level takes it.
+  enum TrtOptLevel {
+    static let `default` = 3
+    static let range = 0...5
+  }
+
   /// What the backends read from the command line.
   struct BackendOptions {
     /// trt: a CUDA device index. ort: ane, ane-both, ane-whole, coreml or cpu on a Mac,
@@ -81,6 +93,7 @@
     var keepCPUWarm = true
     var nativeCoreML = true
     var gpuTiming = false
+    var trtOptLevel = TrtOptLevel.default
     /// Where TensorRT's libraries are; nil for the loader path.
     var tensorrtLibs: String?
     /// Where LiteRT's libraries are; nil for the loader path.
@@ -97,10 +110,11 @@
           guard let parsed = Int(device), parsed >= 0 else { throw HostError.invalid("--device \(device) is not a CUDA device index") }
           index = parsed
         }
+        guard TrtOptLevel.range.contains(trtOptLevel) else { throw HostError.invalid("--trt-opt-level \(trtOptLevel) is not 0 to 5") }
         let faultAfter = ProcessInfo.processInfo.environment["JETLINK_FAULT_CUDA_AFTER"].flatMap { Int($0) }
         return TrtBackend(
           trt: try TensorRT(device: index, libraries: tensorrtLibs), gpuTiming: gpuTiming, faultAfter: faultAfter,
-          available: { Platform.memAvailableBytes() })
+          optimizationLevel: trtOptLevel, available: { Platform.memAvailableBytes() })
       #else
         throw HostError.invalid("TensorRT runs on Linux only")
       #endif

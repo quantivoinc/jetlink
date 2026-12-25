@@ -33,14 +33,22 @@ public final class TrtBackend: EngineBackend {
   static let maxWorkspace = 4 << 30
   static let minWorkspace = 256 << 20
   static let workspaceFraction = 0.4
-  static let optimizationLevel = 3
+  public static let defaultOptimizationLevel = 3
+  /// TensorRT's builder optimization level, 0 to 5: higher builds longer
+  /// and may run faster.
+  let optimizationLevel: Int
 
   /// `gpuTiming` times every launch with CUDA events and logs the spread
   /// (section 7's pure GPU time); `faultAfter` makes every frame after the
   /// first N throw a sticky CUDA error, to exercise the fatal exit and
   /// restart (H6, D15). `available` is MemAvailable in bytes, 0 for unknown.
-  public init(trt: TensorRT, gpuTiming: Bool = false, faultAfter: Int? = nil, available: @escaping @Sendable () -> Int) {
+  /// `optimizationLevel` is the builder's.
+  public init(
+    trt: TensorRT, gpuTiming: Bool = false, faultAfter: Int? = nil,
+    optimizationLevel: Int = TrtBackend.defaultOptimizationLevel, available: @escaping @Sendable () -> Int
+  ) {
     self.trt = trt
+    self.optimizationLevel = optimizationLevel
     self.gpuTiming = gpuTiming
     self.faultAfter = faultAfter
     self.available = available
@@ -49,9 +57,12 @@ public final class TrtBackend: EngineBackend {
   public var runtimeVersion: String { trt.version }
 
   /// The hardware a plan is valid for. The compute capability is what
-  /// matters; the name makes the file readable.
+  /// matters; the name makes the file readable. A plan built at another
+  /// optimization level than the default carries it, so changing the level
+  /// builds a new plan instead of loading the old one.
   public func deviceTag() -> String {
-    sanitize("\(trt.deviceName)-sm\(trt.computeCapability.major)\(trt.computeCapability.minor)")
+    let level = optimizationLevel == Self.defaultOptimizationLevel ? "" : "-o\(optimizationLevel)"
+    return sanitize("\(trt.deviceName)-sm\(trt.computeCapability.major)\(trt.computeCapability.minor)\(level)")
   }
 
   /// The hello's and the status page's; the comma logs trt_version.
@@ -120,7 +131,7 @@ public final class TrtBackend: EngineBackend {
       var meta = Artifact.meta(self, runtimeKey: "trt_version", model: model, started: started)
       meta["fp16"] = true
       meta["strongly_typed"] = trt.stronglyTyped
-      meta["optimization_level"] = Self.optimizationLevel
+      meta["optimization_level"] = optimizationLevel
       if prepared.parts.count == 2 {
         meta["split"] = true
       }
@@ -156,7 +167,7 @@ public final class TrtBackend: EngineBackend {
       precision = "fp16 enabled"
     }
     log.info("tensorrt \(runtimeVersion): \(precision)")
-    jl_trt_build_set_optimization_level(build, Int32(Self.optimizationLevel))
+    jl_trt_build_set_optimization_level(build, Int32(optimizationLevel))
     jl_trt_build_set_workspace(build, workspace)
     let monitor = BuildMonitor(report)
     let cached = attachTimingCache(build!, cacheURL)

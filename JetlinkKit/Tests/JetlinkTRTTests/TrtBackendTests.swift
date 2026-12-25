@@ -94,6 +94,9 @@ extension Recorded<Event> {
       // Python's tensorrt.__version__ left the build out on JetPack 6 only
       #expect(try backend { ($0.patch, $0.build) = (1, 2) }.runtimeVersion == "10.3.1")
       #expect(jp6.runtimeVersion == "10.3.0" && jp6.deviceTag() == "Orin-sm87")
+      // another optimization level is another plan: a change builds again instead of loading the old one
+      let level5 = TrtBackend(trt: jp6.trt, optimizationLevel: 5, available: { 0 })
+      #expect(level5.deviceTag() == "Orin-sm87-o5" && level5.tag() == "trt10.3.0.Orin-sm87-o5")
       #expect(jp6.describe() == ["backend": "trt", "runtime_version": "10.3.0", "device": "Orin-sm87", "trt_version": "10.3.0.30"])
 
       let jp7 = try backend {
