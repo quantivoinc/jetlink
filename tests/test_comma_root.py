@@ -249,10 +249,11 @@ def test_a_voter_is_forced_and_let_go(tmp_path, lever, force, value):
   assert (lever / 'force_val').read_text().strip() == '0'
 
 
-@pytest.mark.parametrize('setting, cut', [('1', True), ('2', True), ('0', False), ('3', False), ('', False), (None, False)])
+@pytest.mark.parametrize('setting, cut', [('1', True), ('2', True), ('0', False), ('3', False), ('4', False), ('', False),
+                                          (None, False)])
 def test_boot_cuts_the_draw_while_the_link_is_on(tmp_path, setting, cut):
   # the launch script, before manager: usb and ios hold the port; off, Wi-Fi
-  # (3, which never touches it) and no setting do not
+  # and ncm (3 and 4, which never touch it) and no setting do not
   lever = usb_icl(tmp_path)
   lever.mkdir()
   path = tmp_path / 'JetlinkLink'
@@ -361,6 +362,51 @@ esac
     '-w -t raw -D PREROUTING -i usb1 -m comment --comment jetlink -j CT --notrack',
     '-w -t raw -D OUTPUT -o usb1 -m comment --comment jetlink -j CT --notrack',
   ]
+
+
+def hostnet(tmp_path, monkeypatch, drivers, ip_fails=False):
+  """jetlink-root.sh hostnet over a fake /sys/class/net (netdev -> its driver
+  and USB interface, device/interface) and an `ip` and `nmcli` that log their
+  arguments; returns the run and the log."""
+  bin_dir, calls = tmp_path / 'bin', tmp_path / 'calls'
+  bin_dir.mkdir()
+  for tool in ('ip', 'nmcli'):
+    exe = bin_dir / tool
+    exe.write_text(f'#!/bin/sh\necho "{tool} $*" >> {calls}\n' + ('exit 1\n' if ip_fails and tool == 'ip' else ''))
+    exe.chmod(0o755)
+  for name, (driver, interface) in drivers.items():
+    (tmp_path / 'drivers' / driver).mkdir(parents=True, exist_ok=True)
+    device = tmp_path / 'usb' / interface
+    device.mkdir(parents=True)
+    (device / 'driver').symlink_to(tmp_path / 'drivers' / driver)
+    (tmp_path / 'net' / name).mkdir(parents=True)
+    (tmp_path / 'net' / name / 'device').symlink_to(device)
+  monkeypatch.setenv('PATH', f"{bin_dir}:{os.environ['PATH']}")
+  monkeypatch.setenv('JETLINK_NET_STATUS', str(tmp_path / 'net-status'))
+  result = run_script(tmp_path, 'hostnet')
+  return result, calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_hostnet_addresses_the_jetsons_usb_network(tmp_path, monkeypatch):
+  # ncm: the Jetson's NCM gadget, under the host's cdc_ncm, addressed; its RNDIS
+  # twin on the same USB device taken down; anything else left alone
+  result, calls = hostnet(tmp_path, monkeypatch, {'usb0': ('rndis_host', '1-1/1-1:1.0'), 'usb1': ('cdc_ncm', '1-1/1-1:1.2'),
+                                                  'usb2': ('rndis_host', '1-2/1-2:1.0'),
+                                                  'wlan0': ('ath10k_snoc', 'soc/wifi')})
+  assert result.returncode == 0, result.stderr
+  assert calls == ['nmcli dev set usb1 managed no', 'nmcli dev set usb0 managed no', 'ip link set usb0 down',
+                   'ip addr replace 192.168.55.100/24 dev usb1', 'ip link set usb1 up']
+  assert (tmp_path / 'net-status').read_text().strip() == 'ok 192.168.55.100 usb1'
+
+
+@pytest.mark.parametrize('drivers, ip_fails, says', [
+  ({'usb0': ('rndis_host', '1-1/1-1:1.0')}, False, 'no USB network from a Jetson'),
+  ({'usb1': ('cdc_ncm', '1-1/1-1:1.2')}, True, 'could not set 192.168.55.100/24 on usb1'),
+])
+def test_hostnet_says_why_it_failed(tmp_path, monkeypatch, drivers, ip_fails, says):
+  result, _ = hostnet(tmp_path, monkeypatch, drivers, ip_fails)
+  assert result.returncode == 1
+  assert (tmp_path / 'net-status').read_text().strip() == f'error: {says}'
 
 
 def test_rps_without_the_cable_network_says_so(tmp_path):

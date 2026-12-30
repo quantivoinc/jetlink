@@ -776,6 +776,36 @@ class TestTheToggle(OwnerTest):
     self.assertTrue(o.link_wanted())
     o.port.update.assert_not_called()
 
+  def test_on_ncm_the_port_is_let_go_and_the_jetsons_network_addressed_once(self):
+    # the comma is the USB host: no gadget; hostnet once per netdev the Jetson brings
+    o = self.owner()
+    self.write('JetlinkLink', b'4')
+    with mock.patch.object(gadget, 'host_netdev', return_value=('usb1', 8)) as netdev:
+      o.step()
+      o.step()
+      netdev.return_value = ('usb1', 9)   # replugged
+      o.step()
+    o.port.off.assert_called()
+    o.port.update.assert_not_called()
+    commands = [c.args[0] for c in self.root_run.call_args_list]
+    self.assertNotIn('gadget', commands)
+    self.assertEqual(commands.count('hostnet'), 2)
+
+  def test_on_ncm_a_failed_hostnet_waits_out_the_backoff(self):
+    o = self.owner()
+    self.write('JetlinkLink', b'4')
+    self.root_run.side_effect = lambda *a, **k: a[0] != 'hostnet'
+    with mock.patch.object(gadget, 'host_netdev', return_value=('usb1', 8)):
+      o.step()
+      o.step()
+      self.assertEqual(self.root_calls_of('hostnet'), 1)
+      o.next_host_net = 0.0
+      o.step()
+    self.assertEqual(self.root_calls_of('hostnet'), 2)
+
+  def root_calls_of(self, command: str) -> int:
+    return [c.args[0] for c in self.root_run.call_args_list].count(command)
+
   def test_stopping_gives_the_port_back(self):
     o = self.owner()
     o.lender.start.return_value = True

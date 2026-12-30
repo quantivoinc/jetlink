@@ -135,7 +135,7 @@ class DialingThePhone(OpenpilotTest):
     borrow.assert_not_called()
     wait.assert_not_called()
     assert self.link.loan is None
-    assert self.op.log.has('dialed the phone at 127.0.0.1')
+    assert self.op.log.has('dialed 127.0.0.1')
 
   def test_the_dial_is_bounded(self):
     with mock.patch('socket.create_connection', side_effect=TimeoutError('timed out')) as dial, \

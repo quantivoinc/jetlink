@@ -172,7 +172,7 @@ class LoadTest(OpenpilotTest):
     # after a reboot there is none
     self.patch(gadget, 'link_configured', return_value=False)
     self.patch(self.parts.warps, 'built', return_value=True)
-    for mode, joins in (('wifi', True), ('usb', False), ('ios', False)):
+    for mode, joins in (('wifi', True), ('ncm', True), ('usb', False), ('ios', False)):
       with self.subTest(mode=mode):
         self.op.set_mode(mode)
         self.assertIs(self.jl.prepare(), joins)

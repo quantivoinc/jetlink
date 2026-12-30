@@ -69,7 +69,8 @@ GADGET_SETUP_BACKOFF = 60.0
 # a build refused because another gadget holds the controller: the host turns
 # that one off itself (openpilot's ADB toggle with the link on), within seconds
 GADGET_HELD_RETRY = 2.0
-# between attempts to bring the gadget's network interface up after a bind
+# between attempts to bring the gadget's network interface up after a bind,
+# and for ncm to address the Jetson's
 NET_BACKOFF = 5.0
 # jetlink-root.sh rps attempts a bind before the owner stops asking (ensure_steered)
 STEER_TRIES = 6
@@ -214,6 +215,8 @@ class Owner:
     self.next_attempt = 0.0
     self.next_gadget_attempt = 0.0
     self.failed_ios: bool | None = None  # the mode whose last build failed, until one works
+    self.host_net: tuple[str, int] | None = None  # ncm: the Jetson's netdev hostnet last addressed
+    self.next_host_net = 0.0
     self.next_worker = 0.0
     self.shutting_down = False          # the run in flight is the one asking the jetson to power off
     self.next_shutdown_run = 0.0
@@ -746,9 +749,9 @@ class Owner:
     mode = self.mode = self.settings.mode()
     offroad = self.settings.offroad()
     self.fetch_step(mode, offroad)
-    # over Wi-Fi modeld dials the phone itself and the USB port is not ours:
-    # no gadget, no run, no tuning, as with the link off. The owner stays up
-    # for its heartbeat, which the panels and the offroad alert read
+    # over Wi-Fi and ncm modeld dials the server itself and the USB port is not
+    # ours: no gadget, no run, no tuning, as with the link off. The owner stays
+    # up for its heartbeat, which the panels and the offroad alert read
     if not self.settings.holds_port(mode):
       if self.transport is not None:
         gadget.log.warning("jetlink: link set to %s, releasing it", mode)
@@ -756,6 +759,8 @@ class Owner:
       self.stop_worker()
       self.wake()
       self.release_tuning()
+      if mode == 'ncm':
+        self.host_net_step()
       return
     # before the gadget: a host is never drawn from while the link comes up
     self.steer_draw(True)
@@ -771,6 +776,20 @@ class Owner:
         root.run('vm', 'apply')
         root.run('udc', 'apply')
       self.tuned = mode
+
+  def host_net_step(self) -> None:
+    """ncm: the comma's end of the Jetson's USB network, which nothing on
+    AGNOS addresses (jetlink-root.sh hostnet). Once per netdev the Jetson
+    brings, so a replug is addressed again; a failure is tried again after
+    NET_BACKOFF."""
+    netdev = gadget.host_netdev()
+    if netdev is None or netdev == self.host_net or time.monotonic() < self.next_host_net:
+      return
+    if root.run('hostnet'):
+      self.host_net = netdev
+      gadget.log.warning("jetlink: USB network: %s", gadget.net_status() or 'no status written')
+    else:
+      self.next_host_net = time.monotonic() + NET_BACKOFF
 
   def link_wanted(self) -> bool:
     """Is the link still wanted at a stop: set to a mode that holds the

@@ -36,7 +36,7 @@ import time
 
 from jetlink.comma import gadget
 from jetlink.openpilot.events import Flags, SwapEvents
-from jetlink.openpilot.interface import MODES, STATES, Keys, ModelFace, Openpilot, OwnerConfig, conformance
+from jetlink.openpilot.interface import DIALS, MODES, STATES, Keys, ModelFace, Openpilot, OwnerConfig, conformance
 from jetlink.openpilot.parts import Parts, for_this_process
 from jetlink.openpilot.status import Status
 
@@ -145,8 +145,8 @@ class Jetlink:
     # the link is not worth waiting for: attach() joins in the background.
     # enabled() is the setting alone, so this is where a device that cannot
     # present a gadget at all says so; nothing here would ever reach a Jetson.
-    # Over Wi-Fi there is no gadget to present: the join dials the phone
-    if self._parts.settings.mode() != 'wifi' and not gadget.link_configured():
+    # Over a network (wifi, ncm) there is no gadget to present: the join dials
+    if self._parts.settings.mode() not in DIALS and not gadget.link_configured():
       self._log.warning("jetlink: no usable gadget (%s), staying on the small model",
                         gadget.gadget_error() or 'not set up')
       return False

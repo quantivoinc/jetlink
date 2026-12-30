@@ -366,6 +366,9 @@ class TestTransport(OpenpilotTest):
     gadget.note_link('cable', '192.168.60.3')
     self.assertEqual(status.link_transport('wifi'), 'Wi-Fi (172.20.10.1:5599)')
 
+  def test_ncm_names_the_jetson_it_dials(self):
+    self.assertEqual(status.link_transport('ncm'), 'USB network (192.168.55.1:5599)')
+
   def test_it_never_raises(self):
     with mock.patch.object(gadget, 'link_kind', side_effect=OSError('gone')):
       self.assertEqual(status.link_transport(), 'USB')

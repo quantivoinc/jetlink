@@ -132,8 +132,8 @@ class Link:
   cycle. So an attempt that cannot use the link leaves it here rather than
   closing it, and only a deliberate close() lets go. On the cable the lease
   is the listener, and a client that died is replaced by the phone's next
-  dial on it. Over Wi-Fi (`dial`, the wifi setting's (host, port)) there is
-  no gadget and no lease: each open dials the phone.
+  dial on it. Over a network (`dial`, the wifi or ncm setting's (host, port))
+  there is no gadget and no lease: each open dials the server.
   """
 
   def __init__(self, log, name: str = 'modeld', dial: tuple[str, int] | None = None):
@@ -156,7 +156,7 @@ class Link:
       host, port = self.dial
       self.client = JetlinkClient.open_tcp(host, port, connect_timeout=DIAL_TIMEOUT, deadline=FRAME_TIMEOUT,
                                            name=self.name)
-      self.log.warning("jetlink: dialed the phone at %s:%d over Wi-Fi", host, port)
+      self.log.warning("jetlink: dialed %s:%d", host, port)
     elif self.client is None:
       from jetlink.comma import lending
       self.client = connect(self.log, name=self.name, loan=self._borrow(deadline),
@@ -254,7 +254,7 @@ def connect_patiently(link: Link):
     except Exception as e:
       client, last = None, e
     if client is not None:
-      # over Wi-Fi there is no gadget, and the dial proved the phone is there
+      # over a network there is no gadget, and the dial proved the server is there
       if link.dial is not None:
         return client
       # over a phone's cable wait_for_host returns at once and a TCP client's

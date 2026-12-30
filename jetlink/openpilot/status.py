@@ -19,7 +19,7 @@ import time
 from typing import NamedTuple
 
 from jetlink.comma import gadget
-from jetlink.openpilot.interface import PORT_MODES, WIFI_DIAL
+from jetlink.openpilot.interface import NCM_DIAL, PORT_MODES, WIFI_DIAL
 
 # -- progress -----------------------------------------------------------------
 # Written by the provisioning run and the joining state, read by the UI: a
@@ -169,6 +169,8 @@ def link_transport(mode: str | None = None, live: dict | None = None) -> str:
   without it, `mode` stands in until the owner has said. Never raises."""
   if mode == 'wifi':
     return "Wi-Fi ({}:{})".format(*WIFI_DIAL)
+  if mode == 'ncm':
+    return "USB network ({}:{})".format(*NCM_DIAL)
   try:
     if live is not None and live.get('link') in ('usb', 'cable'):
       kind, peer = live['link'], live.get('peer')

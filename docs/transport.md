@@ -31,6 +31,29 @@ Set **Settings > Models > Jetlink** while offroad:
 - **USB:** Jetson, Linux PC, Mac, or Android.
 - **iOS:** iPhone or iPad.
 
+<a id="usb-network"></a>
+
+## USB network (ncm)
+
+A Jetson can also be the USB device, on its own USB network: L4T's USB device
+mode, on its USB-C port. The comma is then the USB host, presents no gadget,
+and dials the Jetson at 192.168.55.1:5599. It costs about 1 ms a frame more
+than USB on an Orin Nano.
+
+1. **On the Jetson, once.** Updates keep this:
+
+   ```bash
+   sudo install -D -m 0644 /opt/jetlink/src/scripts/jetlink-server-ncm.conf /etc/systemd/system/jetlink-server.service.d/ncm.conf
+   sudo systemctl daemon-reload && sudo systemctl restart jetlink-server
+   ```
+
+   The server then also listens on 192.168.55.1 (that network only: TCP has
+   no password) and never suspends, since its sleep timer only sees USB.
+2. **On the comma,** over SSH: `echo -n 4 > /data/params/d/JetlinkLink`, then
+   reboot. The settings do not offer it.
+3. **Connect the cable.** Jetson **USB-C** → comma **USB-C**. The comma takes
+   192.168.55.100 on that network.
+
 <a id="bus-speed"></a>
 
 ## Power requirements

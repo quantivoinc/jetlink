@@ -1474,7 +1474,7 @@ class AnyForkTest(OpenpilotTest):
     self.assertEqual([id(b) for b in zeroed], held)
 
   def test_on_wifi_the_link_dials_the_phone(self):
-    for mode, dial in (('wifi', ('172.20.10.1', 5599)), ('ios', None), ('usb', None)):
+    for mode, dial in (('wifi', ('172.20.10.1', 5599)), ('ncm', ('192.168.55.1', 5599)), ('ios', None), ('usb', None)):
       with self.subTest(mode):
         self.op.set_mode(mode)
         s = joining.join(self.parts, 1928, 1208, fakes.SHAPES[0]()[0])

@@ -57,7 +57,9 @@ whose `pid` is gone is stale; `Status.fetch` leaves those out.
 `JetlinkLink` is the setting: 0 off, 1 USB (a Jetson, PC, Mac or Android
 phone), 2 iOS (an iPhone or iPad), 3 Wi-Fi (an iPhone's hotspot, for testing:
 set over SSH, never offered in the panels; modeld dials 172.20.10.1:5599 and
-the USB port is left alone). `JetlinkSpec` must survive a reboot, or
+the USB port is left alone), 4 ncm (a Jetson's own USB network, the comma as
+the USB host: modeld dials 192.168.55.1:5599, and the owner addresses the
+comma's end, [transport.md](transport.md#usb-network)). `JetlinkSpec` must survive a reboot, or
 every drive rebuilds the model for minutes. These names are `Stock.KEYS`; a
 fork that names them differently sets its own `KEYS` in the adapter.
 

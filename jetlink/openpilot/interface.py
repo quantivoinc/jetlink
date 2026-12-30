@@ -31,14 +31,20 @@ from pathlib import Path
 from typing import Any, Protocol
 
 # the Jetlink setting: off; a Jetson, a Linux PC or a Mac on USB; an
-# iPhone on the cable; an iPhone over its Wi-Fi hotspot. The INT param holds
-# the index. wifi is set over SSH only, for testing: the panels offer the rest
-MODES = ('off', 'usb', 'ios', 'wifi')
+# iPhone on the cable; an iPhone over its Wi-Fi hotspot; a Jetson on its own
+# USB network, the comma as the USB host. The INT param holds the index.
+# wifi is set over SSH only, for testing: the panels offer the rest
+MODES = ('off', 'usb', 'ios', 'wifi', 'ncm')
 # the modes that hold the comma's USB port, so ADB cannot have it
 PORT_MODES = ('usb', 'ios')
 # where wifi dials: an iPhone's Personal Hotspot is always 172.20.10.1, and the
 # app listens on 5599 while its developer settings are on
 WIFI_DIAL = ('172.20.10.1', 5599)
+# where ncm dials: a Jetson in L4T's USB device mode (NCM, on its USB-C port)
+# is always 192.168.55.1, and jetlink-server listens on 5599 with --listen
+NCM_DIAL = ('192.168.55.1', 5599)
+# the modes modeld dials over a network, with no gadget
+DIALS = {'wifi': WIFI_DIAL, 'ncm': NCM_DIAL}
 # what a joining model reports as big_model_state, by the names of the fork's
 # modelDataV2SP.acceleratorState enum
 STATES = ('none', 'joining', 'retrying', 'ready', 'running', 'unavailable')

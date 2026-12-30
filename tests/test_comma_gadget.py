@@ -419,3 +419,31 @@ class TestDormant(unittest.TestCase):
     self.assertTrue(gadget.request_shutdown('car battery'))
     self.assertEqual(gadget.pending_shutdown(), 'car battery')
     self.assertEqual(list(self.tmp.iterdir()), [gadget.SHUTDOWN_REQUEST])
+
+
+class TestHostNetdev(unittest.TestCase):
+  """ncm: the Jetson's USB network, found by its driver on the comma's side."""
+
+  def netdev(self, root: Path, name: str, driver: str | None, ifindex: int) -> None:
+    dev = root / 'net' / name
+    (dev / 'device').mkdir(parents=True)
+    (dev / 'ifindex').write_text(f'{ifindex}\n')
+    if driver is not None:
+      (root / 'drivers' / driver).mkdir(parents=True, exist_ok=True)
+      (dev / 'device' / 'driver').symlink_to(root / 'drivers' / driver)
+
+  def test_the_cdc_ncm_netdev_and_its_ifindex(self):
+    root = Path(tempfile.mkdtemp())
+    self.netdev(root, 'lo', None, 1)
+    self.netdev(root, 'usb0', 'rndis_host', 7)
+    self.netdev(root, 'usb1', 'cdc_ncm', 8)
+    with unittest.mock.patch.object(gadget, 'SYS_NET', root / 'net'):
+      self.assertEqual(gadget.host_netdev(), ('usb1', 8))
+
+  def test_none_without_one(self):
+    root = Path(tempfile.mkdtemp())
+    self.netdev(root, 'wlan0', 'ath10k_snoc', 3)
+    with unittest.mock.patch.object(gadget, 'SYS_NET', root / 'net'):
+      self.assertIsNone(gadget.host_netdev())
+    with unittest.mock.patch.object(gadget, 'SYS_NET', root / 'nowhere'):
+      self.assertIsNone(gadget.host_netdev())

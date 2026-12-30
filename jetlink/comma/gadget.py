@@ -128,6 +128,28 @@ def net_status() -> str | None:
   return read(NET_STATUS) or None
 
 
+# ncm: the comma is the USB host of a Jetson's own NCM gadget (L4T's USB device
+# mode), and the netdev the host's driver makes for it carries the link
+HOST_NET_DRIVER = 'cdc_ncm'
+SYS_NET = Path('/sys/class/net')
+
+
+def host_netdev() -> tuple[str, int] | None:
+  """The netdev of a USB network the comma hosts, as (name, ifindex), or None.
+  The ifindex tells a replugged Jetson's netdev from the last one."""
+  try:
+    devs = sorted(SYS_NET.iterdir())
+  except OSError:
+    return None
+  for dev in devs:
+    try:
+      if os.path.basename(os.readlink(dev / 'device' / 'driver')) == HOST_NET_DRIVER:
+        return dev.name, int((dev / 'ifindex').read_text())
+    except (OSError, ValueError):
+      continue
+  return None
+
+
 def usb_speed() -> str | None:
   """The bus speed the host enumerated us at: 458 KB a frame is ~1 ms on
   super-speed and ~11 ms on high-speed, so this is the first thing to read

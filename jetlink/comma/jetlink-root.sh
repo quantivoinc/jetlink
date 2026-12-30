@@ -9,6 +9,7 @@
 #   sudo jetlink/comma/jetlink-root.sh gadget            # the gadget for a Jetson or a Mac
 #   sudo jetlink/comma/jetlink-root.sh gadget --ios      # the gadget for an iPhone
 #   sudo jetlink/comma/jetlink-root.sh net               # after a bind, iOS only: address, DHCP
+#   sudo jetlink/comma/jetlink-root.sh hostnet           # ncm only: the comma's end of the Jetson's USB network
 #   sudo jetlink/comma/jetlink-root.sh rps               # the cable's receive work onto core 6, read back
 #   sudo jetlink/comma/jetlink-root.sh check             # what is there now
 #   sudo jetlink/comma/jetlink-root.sh teardown
@@ -41,6 +42,12 @@
 # only from the first bind on, so the network is set up by net, which the owner
 # runs after each bind.
 #
+# hostnet: for ncm the roles turn round. The Jetson is the USB device, in
+# L4T's own USB device mode (NCM on its USB-C port, the Jetson at 192.168.55.1,
+# its DHCP server handing out 192.168.55.100), and the comma is the host,
+# where the kernel's cdc_ncm makes the netdev. AGNOS runs DHCP only on wlan0
+# and eth*, so the comma takes 192.168.55.100 itself.
+#
 # On failure the reason is left in $STATUS_FILE as well as on stderr, so the
 # openpilot side can say why the link is unavailable. net reports in
 # $NET_STATUS_FILE; it never fails the gadget.
@@ -54,7 +61,7 @@ CONFIGFS=/sys/kernel/config
 OPENPILOT_USER=comma
 # tmpfs on purpose: per-boot state, and the comma's flash is precious
 STATUS_FILE=/dev/shm/jetlink-gadget
-NET_STATUS_FILE=/dev/shm/jetlink-net
+NET_STATUS_FILE=${JETLINK_NET_STATUS:-/dev/shm/jetlink-net}
 # pid.codes test allocation; get a real PID before distributing this
 VID=0x1209
 PID=0x0001
@@ -71,6 +78,8 @@ DNSMASQ_PID=/dev/shm/jetlink-dnsmasq.pid
 DNSMASQ_IF=/dev/shm/jetlink-dnsmasq.if
 DNSMASQ_LEASES=/dev/shm/jetlink-usb0.leases
 SYS_NET=${JETLINK_SYS_NET:-/sys/class/net}
+HOST_ADDR=192.168.55.100
+HOST_PREFIX=24
 # The cable's receive work (RPS): core 6, the one big core openpilot runs no
 # real-time thread on. It clocks out the rest of each frame and takes the
 # phone's reply, and under load 4.9 hands it to ksoftirqd, which waits behind
@@ -152,7 +161,7 @@ PROC_SYS=${JETLINK_PROC_SYS:-/proc/sys}
 SYSCTL_PREV=${JETLINK_SYSCTL_PREV:-/dev/shm/jetlink-sysctl-prev}
 
 usage() {
-  echo "usage: $0 gadget [--ios] | net | rps | check | teardown | port hold|off|device|reset|source|sink | udc apply|restore|start|stop | vm apply|restore | draw off|on | boot SETTING" >&2
+  echo "usage: $0 gadget [--ios] | net | hostnet | rps | check | teardown | port hold|off|device|reset|source|sink | udc apply|restore|start|stop | vm apply|restore | draw off|on | boot SETTING" >&2
   exit 2
 }
 
@@ -446,6 +455,46 @@ cmd_net() {
   net_up
 }
 
+# The Jetson's USB network, for ncm: the first netdev cdc_ncm made. Not
+# fail(): that is the gadget's record.
+host_ifname() {
+  local dev
+  for dev in "$SYS_NET"/*; do
+    if [[ "$(readlink "$dev/device/driver" 2>/dev/null)" == */cdc_ncm ]]; then
+      basename "$dev"
+      return 0
+    fi
+  done
+  return 1
+}
+
+cmd_hostnet() {
+  local dev why usb twin
+  if ! dev=$(host_ifname); then
+    net_status "error: no USB network from a Jetson"
+    echo "jetlink: no cdc_ncm netdev, so no Jetson in USB device mode on the port" >&2
+    exit 1
+  fi
+  # NetworkManager, where AGNOS still runs it, would DHCP on it itself
+  nmcli dev set "$dev" managed no >/dev/null 2>&1 || true
+  # and on the RNDIS function L4T offers beside it, on the same USB device:
+  # one DHCP lease between the two, and the address belongs on NCM
+  usb=$(readlink -f "$SYS_NET/$dev/device/..")
+  for twin in "$SYS_NET"/*; do
+    if [[ "$(readlink "$twin/device/driver" 2>/dev/null)" == */rndis_host && "$(readlink -f "$twin/device/..")" == "$usb" ]]; then
+      nmcli dev set "${twin##*/}" managed no >/dev/null 2>&1 || true
+      ip link set "${twin##*/}" down 2>/dev/null || true
+    fi
+  done
+  if ! ip addr replace "$HOST_ADDR/$HOST_PREFIX" dev "$dev" 2>/dev/null || ! ip link set "$dev" up 2>/dev/null; then
+    why="could not set $HOST_ADDR/$HOST_PREFIX on $dev"
+    net_status "error: $why"; echo "jetlink: $why" >&2
+    exit 1
+  fi
+  net_status "ok $HOST_ADDR $dev"
+  echo "$dev (cdc_ncm) at $HOST_ADDR/$HOST_PREFIX"
+}
+
 # Not fail(): that is the gadget's record.
 cmd_rps() {
   local dev
@@ -707,7 +756,7 @@ cmd_boot() {
   [[ $# -eq 1 ]] || usage
   local mode
   mode=$(cat "$1" 2>/dev/null) || return 0
-  # USB (1) and iOS (2) hold the port; off (0) and Wi-Fi (3) leave it alone
+  # USB (1) and iOS (2) hold the port; off (0), Wi-Fi (3) and ncm (4) leave it alone
   [[ "$mode" == 1 || "$mode" == 2 ]] || return 0
   cmd_draw off
 }
@@ -717,6 +766,7 @@ if [[ $# -gt 0 ]]; then shift; fi
 case "$cmd" in
   gadget) cmd_gadget "$@" ;;
   net) cmd_net ;;
+  hostnet) cmd_hostnet ;;
   rps) cmd_rps ;;
   check) cmd_check ;;
   teardown) cmd_teardown ;;

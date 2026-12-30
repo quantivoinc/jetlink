@@ -49,7 +49,7 @@ import time
 
 from jetlink import protocol as P
 from jetlink.comma import gadget
-from jetlink.openpilot.interface import WIFI_DIAL
+from jetlink.openpilot.interface import DIALS
 from jetlink.openpilot.model_state import JetlinkModelState
 from jetlink.transport.priority import background_thread
 
@@ -772,7 +772,7 @@ def join(parts, cam_w: int, cam_h: int, small) -> JoiningModelState:
   face = op.model_face()
   ready: dict = {}
   # the setting as this modeld starts: a change waits for the next drive
-  link = links.Link(parts.log, dial=WIFI_DIAL if parts.settings.mode() == 'wifi' else None)
+  link = links.Link(parts.log, dial=DIALS.get(parts.settings.mode()))
 
   def prepare():
     from jetlink.openpilot.interface import FrameWarp, conformance
@@ -800,7 +800,7 @@ def join(parts, cam_w: int, cam_h: int, small) -> JoiningModelState:
       link.close()
       raise
     from jetlink.openpilot import ahead
-    # over Wi-Fi no frame goes ahead (TcpTransport.frames_ahead): no cameras, no learning frames
+    # over a network no frame goes ahead (TcpTransport.frames_ahead): no cameras, no learning frames
     cameras = None if link.dial is not None else ahead.prepare(op, warp, parts.log)
     ready.update(warp=warp, geometry=geometry, cameras=cameras)
 
